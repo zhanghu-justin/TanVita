@@ -107,7 +107,7 @@ async function readBoard(db, user) {
   });
 }
 
-const collaborativeSections = ["outreach", "research"];
+const collaborativeSections = ["outreach", "research", "publicity"];
 
 async function taskWorkstream(db, id) {
   return (await db.query("SELECT workstream FROM tasks WHERE id=$1", [id])).rows[0]?.workstream;
@@ -119,7 +119,7 @@ async function writeSharedCompletion(db, body) {
     return fail("请检查任务和完成状态。", 400);
   }
   const result = await db.query(`UPDATE tasks SET shared_done=$2
-    WHERE id=$1 AND workstream IN ('outreach','research')`, [taskId, done]);
+    WHERE id=$1 AND workstream = ANY($3::text[])`, [taskId, done, collaborativeSections]);
   return result.rowCount ? json({ ok: true }) : fail("找不到可协作勾选的任务。", 404);
 }
 

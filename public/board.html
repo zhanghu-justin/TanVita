@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="2027 荷比海外实践队内签证材料与办理进度">
+  <meta name="description" content="2027 荷比海外实践队内签证、行程和宣传准备进度">
   <title>2027 荷比实践 · 后勤看板</title>
   <link rel="stylesheet" href="/board.css">
   <script src="/board.js" defer></script>
@@ -24,7 +24,7 @@
     </aside>
     <main>
       <header class="topbar">
-        <div class="breadcrumb">实践工作台 <span aria-hidden="true">/</span> <strong>签证准备</strong></div>
+        <div class="breadcrumb">实践工作台 <span aria-hidden="true">/</span> <strong>全队任务</strong></div>
         <a class="official-link" target="_blank" rel="noopener" href="https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-china">荷兰官方申请入口</a>
         <div class="actions"><button id="logout" type="button" hidden>退出登录</button>
           <button id="permissions-button" type="button" hidden>协作权限</button>
@@ -34,8 +34,8 @@
       <section class="hero" aria-labelledby="page-title">
         <div class="hero-copy">
           <p class="hero-kicker">2027 寒假 · 荷兰与比利时</p>
-          <h1 id="page-title">签证准备看板</h1>
-          <p>展开任务，查看材料说明与每位队员的进度。</p>
+          <h1 id="page-title">荷比实践筹备看板</h1>
+          <p>查看签证材料进度、走访行程和宣传准备。</p>
         </div>
         <div class="hero-route" aria-hidden="true">
           <div class="route-point"><i></i><span>莱顿</span></div>
@@ -45,11 +45,11 @@
       </section>
       <section id="status-panel" class="notice" role="status">正在加载队内进度…</section>
       <div id="board" hidden>
-        <section class="stats" aria-label="队伍总进度">
-          <article><span>全部任务</span><strong id="task-total">—</strong></article>
+        <section class="stats" aria-label="签证准备进度">
+          <article><span>签证任务</span><strong id="task-total">—</strong></article>
           <article><span>队伍成员</span><strong id="team-total">—</strong></article>
           <article><span>材料勾选</span><strong id="done-total">—</strong></article>
-          <article><span>全队完成的任务</span><strong id="all-done-total">—</strong></article>
+          <article><span>全队完成的签证任务</span><strong id="all-done-total">—</strong></article>
         </section>
         <details class="task-panel board-section" id="visa-section">
           <summary class="board-section-title"><h2 id="task-heading">签证任务</h2></summary>
@@ -76,13 +76,19 @@
             </details>
             <details class="itinerary-group">
               <summary><h3>外联清单</h3><span id="outreach-count"></span></summary>
+              <p class="group-note">在对应点位记下对接人、最近一次联系的日期、对方回复和下一步安排。</p>
               <div id="outreach-tasks" class="itinerary-tasks"></div>
             </details>
             <details class="itinerary-group">
               <summary><h3>点位调研</h3><span id="research-count"></span></summary>
+              <p class="group-note">在对应点位整理机构背景、想现场了解的问题和参考来源。</p>
               <div id="research-tasks" class="itinerary-tasks"></div>
             </details>
           </div>
+        </details>
+        <details class="task-panel board-section" id="publicity-section">
+          <summary class="board-section-title"><h2>宣传准备</h2> <span id="publicity-count" class="section-count"></span></summary>
+          <div id="publicity-tasks" class="itinerary-tasks"></div>
         </details>
         <footer class="resources">
           <span>看板仅记录进度，请通过队内指定渠道交材料。</span>
@@ -99,7 +105,7 @@
       <label>材料说明<textarea name="detail" rows="5" maxlength="2500"></textarea></label>
       <label>截止时间（可选）<input type="date" name="due"></label>
       <div id="attachment-tools" class="attachment-tools" hidden>
-        <label>附件<input id="attachment-file" type="file" accept=".docx,.pdf,.jpg,.jpeg,.png" multiple></label>
+        <label>附件<input id="attachment-file" type="file" accept=".docx,.pdf,.jpg,.jpeg,.png,.zip" multiple></label>
         <button id="upload-attachment" type="button">上传附件</button>
       </div>
       <p class="form-error" role="alert" hidden></p>

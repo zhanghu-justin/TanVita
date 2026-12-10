@@ -12,7 +12,7 @@ let selectedMember = "";
 let permissionRows = [];
 let taskEditingId;
 let taskEditingRevision;
-let itinerarySnapshot;
+let sharedTasksSnapshot;
 let syncing = false;
 let writing = false;
 let feedbackTimer;
@@ -98,7 +98,12 @@ function renderAttachments(task, body) {
   for (const file of task.attachments) {
     const url = "/api/attachment?id=" + encodeURIComponent(file.id);
     const link = element("a", "", file.filename);
-    link.href = "/attachment-preview.html?id=" + encodeURIComponent(file.id);
+    if (/\.zip$/i.test(file.filename)) {
+      link.href = url;
+      link.download = file.filename;
+    } else {
+      link.href = "/attachment-preview.html?id=" + encodeURIComponent(file.id);
+    }
     const item = element("li");
     if (/\.(?:jpe?g|png)$/i.test(file.filename)) {
       const image = element("img", "task-image");
@@ -121,10 +126,10 @@ function taskEditButton(task, text = "编辑任务") {
 }
 
 function isCollaborative(task) {
-  return ["outreach", "research"].includes(task.workstream);
+  return ["outreach", "research", "publicity"].includes(task.workstream);
 }
 
-function renderItinerary() {
+function renderSharedTasks() {
   const overview = data.tasks.find(task => task.workstream === "overview");
   const intro = byId("itinerary-overview");
   intro.replaceChildren(element("h3", "", "整体行程规划"));
@@ -133,7 +138,7 @@ function renderItinerary() {
     renderAttachments(overview, intro);
     if (canEditTasks()) intro.append(taskEditButton(overview, "编辑整体规划"));
   }
-  for (const section of ["transport", "outreach", "research"]) {
+  for (const section of ["transport", "outreach", "research", "publicity"]) {
     const list = byId(section + "-tasks");
     for (const item of list.querySelectorAll("details[data-task]")) {
       if (item.open) expanded.add(item.dataset.task);
@@ -173,7 +178,20 @@ function renderTask(task, checked) {
   details.dataset.task = task.id;
   details.open = expanded.has(task.id);
   const summary = element("summary");
-  summary.append(element("span", "task-title", task.title));
+  const heading = element("span", "task-heading");
+  heading.append(element("span", "task-title", task.title));
+  let detail = task.detail || "";
+  if (["transport", "outreach", "research"].includes(task.workstream)) {
+    const firstLine = detail.split(/\r?\n/, 1)[0].trim();
+    const date = firstLine.match(/^\d{1,2}\s*月\s*\d{1,2}\s*日(?:上午|下午|晚)?/);
+    if (date && task.workstream === "transport") {
+      heading.append(element("small", "visit-info", date[0]));
+    } else if (date && firstLine.length <= 60) {
+      heading.append(element("small", "visit-info", firstLine));
+      detail = detail.trimStart().slice(firstLine.length).trimStart();
+    }
+  }
+  summary.append(heading);
   if (task.due) summary.append(element("span", "task-due", `截止 ${task.due}`));
   const complete = checked ? checked.size === data.members.length : task.shared_done;
   if (checked || isCollaborative(task)) {
@@ -182,7 +200,7 @@ function renderTask(task, checked) {
   }
   details.append(summary);
   const body = element("div", "task-body");
-  if (task.detail) body.append(element("p", "task-detail", task.detail));
+  if (detail) body.append(element("p", "task-detail", detail));
   renderAttachments(task, body);
   if (!checked) {
     const actions = element("div", "itinerary-actions");
@@ -272,10 +290,10 @@ async function sync(force = false) {
       lastSnapshot = snapshot;
       if (rosterChanged) renderRoster();
       renderTasks();
-      const travel = JSON.stringify(result.tasks.filter(task => task.workstream !== "visa"));
-      if (itinerarySnapshot !== travel) {
-        itinerarySnapshot = travel;
-        renderItinerary();
+      const sharedTasks = JSON.stringify(result.tasks.filter(task => task.workstream !== "visa"));
+      if (sharedTasksSnapshot !== sharedTasks) {
+        sharedTasksSnapshot = sharedTasks;
+        renderSharedTasks();
       }
     }
     byId("board").hidden = false;
@@ -289,8 +307,8 @@ async function sync(force = false) {
     if (!data || [401, 403].includes(error.status)) {
       data = undefined;
       lastSnapshot = "";
-      itinerarySnapshot = undefined;
-      for (const id of ["itinerary-overview", "transport-tasks", "outreach-tasks", "research-tasks"]) byId(id).replaceChildren();
+      sharedTasksSnapshot = undefined;
+      for (const id of ["itinerary-overview", "transport-tasks", "outreach-tasks", "research-tasks", "publicity-tasks"]) byId(id).replaceChildren();
       roster.replaceChildren();
       tasksContainer.replaceChildren();
       selectedMember = "";
@@ -431,6 +449,7 @@ byId("upload-attachment").addEventListener("click", async () => {
   const formats = {
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
+      zip: "application/zip",
   };
   writing = true;
   button.disabled = true;

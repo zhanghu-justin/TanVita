@@ -1,35 +1,40 @@
-import { connection } from "next/server";
-import { RefreshButton } from "./refresh-button";
+const signInUrl =
+  "https://nl-be-fieldwork-2027-logistics.divinesnow16384.chatgpt.site/signin-with-chatgpt?returnTo=%2F";
 
-export default async function Home() {
-  await connection();
-
-  const requestedAt = new Date();
-  const isoTimestamp = requestedAt.toISOString();
-  const localTime = new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).format(requestedAt);
-  const localDate = new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    dateStyle: "full",
-  }).format(requestedAt);
-
+export default function Home() {
   return (
-    <main>
-      <h1>TanVita</h1>
-      <section className="clock" aria-labelledby="clock-title">
-        <h2 id="clock-title">服务器时间</h2>
-        <div aria-live="polite">
-          <time dateTime={isoTimestamp}>{localTime}</time>
-          <p>{localDate} · 北京时间</p>
+    <div className="layout">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark" aria-hidden="true">荷比</div>
+          <div><strong>荷比实践</strong><small>2027 寒假海外实践</small></div>
         </div>
-        <RefreshButton />
-        <p className="hint">每次请求都会从服务器获取新的时间。</p>
-      </section>
-    </main>
+        <a className="sidebar-link" href="#page-title"><span aria-hidden="true">▦</span> 全队任务</a>
+        <div className="side-heading"><h2>队伍成员</h2></div>
+        <div className="sidebar-footer"><span className="sync-dot" aria-hidden="true" />登录后查看队员与进度</div>
+      </aside>
+      <main>
+        <header className="topbar">
+          <div className="breadcrumb">实践工作台 <span aria-hidden="true">/</span> <strong>签证准备</strong></div>
+        </header>
+        <section className="hero" aria-labelledby="page-title">
+          <div className="hero-copy">
+            <p className="hero-kicker">2027 寒假 · 荷兰与比利时</p>
+            <h1 id="page-title">签证准备看板</h1>
+            <p>展开任务，查看材料说明与每位队员的进度。</p>
+          </div>
+          <div className="hero-route" aria-hidden="true">
+            <div className="route-point"><i /><span>莱顿</span></div>
+            <div className="route-line" />
+            <div className="route-point"><i /><span>根特</span></div>
+          </div>
+        </section>
+
+        <p className="notice">
+          请先使用 ChatGPT 登录。
+          <a href={signInUrl}>使用 ChatGPT 登录原看板</a>
+        </p>
+      </main>
+    </div>
   );
 }

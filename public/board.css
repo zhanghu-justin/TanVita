@@ -158,3 +158,21 @@ dialog textarea { resize: vertical; }
 .task-image { display: block; width: min(100%, 21rem); max-height: 30rem; object-fit: contain; object-position: left; margin-block: .45rem .2rem; }
 .task-attachments li + li { margin-top: .6rem; }
 .official-link { font-weight: 700; margin-right: auto; padding: .45rem .65rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--tint); }
+
+.board-section { margin-bottom: 1rem; }
+.board-section-title, .itinerary-group > summary {
+  cursor: pointer;
+  padding: .95rem 1.2rem;
+}
+.board-section-title h2, .itinerary-group > summary h3 { display: inline; font-size: 1.1rem; }
+.board-section[open] > .board-section-title { border-bottom: 1px solid var(--border); }
+.itinerary-body { display: grid; gap: .75rem; padding: .9rem; }
+.itinerary-overview { padding: .7rem .85rem; }
+.itinerary-overview h3 { font-size: 1rem; margin: 0 0 .35rem; }
+.itinerary-group { border: 1px solid var(--border); border-radius: .75rem; }
+.itinerary-group > summary span { margin-left: .65rem; color: var(--muted); font-size: .85rem; }
+.itinerary-tasks { display: grid; gap: .45rem; padding: 0 .65rem .65rem; }
+.itinerary-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .6rem; }
+.leaders-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem; }
+.leaders-row .person { padding-inline: .2rem; gap: .2rem; white-space: nowrap; }
+.leaders-row .person .avatar { display: none; }

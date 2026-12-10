@@ -39,7 +39,7 @@ export async function downloadAttachment(db, id, preview) {
   });
 }
 
-export async function uploadAttachment(db, request, params) {
+export async function uploadAttachment(db, request, params, replace = true) {
   const taskId = params.get("task") ?? "";
   const filename = params.get("name")?.normalize("NFC") ?? "";
   const kind = extension(filename);
@@ -67,10 +67,11 @@ export async function uploadAttachment(db, request, params) {
     return errorResponse("文件内容和扩展名不匹配。", 400);
   }
   try {
-    await db.query(`
+    const result = await db.query(`
       INSERT INTO task_attachments (id, task_id, filename, content) VALUES ($1,$2,$3,$4)
-      ON CONFLICT (task_id, filename) DO UPDATE SET content=excluded.content
+      ON CONFLICT (task_id, filename) ${replace ? "DO UPDATE SET content=excluded.content" : "DO UPDATE SET content=excluded.content WHERE task_attachments.content=excluded.content"}
     `, [randomUUID(), taskId, filename, content]);
+    if (!result.rowCount) return errorResponse("同名附件已存在，请改名后上传。", 409);
   } catch (error) {
     if (error.code === "23503") return errorResponse("任务不存在。", 404);
     throw error;

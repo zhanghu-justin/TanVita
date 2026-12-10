@@ -98,13 +98,29 @@ async function currentUser(db, token, adminEmail, adminPassword) {
 async function readBoard(db, user) {
   return transaction(db, async client => {
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    const members = (await client.query('SELECT id, name, "group", role FROM members ORDER BY position, id')).rows;
-    const tasks = (await client.query("SELECT id, title, detail, due FROM tasks ORDER BY (id = 'visa-filing'), position, id")).rows;
+    const members = (await client.query('SELECT id, name, "group", role FROM members ORDER BY position, (name = $1), id', ["邵千惠"])).rows;
+    const tasks = (await client.query("SELECT id, title, detail, due, workstream, shared_done, revision FROM tasks ORDER BY (id = 'visa-filing'), position, id")).rows;
     const completions = (await client.query("SELECT task_id, member_id FROM completions ORDER BY task_id, member_id")).rows;
     const attachments = (await client.query("SELECT id, task_id, filename FROM task_attachments ORDER BY filename, id")).rows;
     for (const task of tasks) task.attachments = attachments.filter(item => item.task_id === task.id);
     return json({ user: { role: user.role, memberId: user.memberId }, members, tasks, completions });
   });
+}
+
+const collaborativeSections = ["outreach", "research"];
+
+async function taskWorkstream(db, id) {
+  return (await db.query("SELECT workstream FROM tasks WHERE id=$1", [id])).rows[0]?.workstream;
+}
+
+async function writeSharedCompletion(db, body) {
+  const { taskId, done } = body;
+  if (typeof taskId !== "string" || !idPattern.test(taskId) || typeof done !== "boolean") {
+    return fail("请检查任务和完成状态。", 400);
+  }
+  const result = await db.query(`UPDATE tasks SET shared_done=$2
+    WHERE id=$1 AND workstream IN ('outreach','research')`, [taskId, done]);
+  return result.rowCount ? json({ ok: true }) : fail("找不到可协作勾选的任务。", 404);
 }
 
 async function writeCompletion(db, user, body) {
@@ -114,6 +130,7 @@ async function writeCompletion(db, user, body) {
     return fail("请检查任务和成员。", 400);
   }
   if (user.role === "member" && user.memberId !== memberId) return fail("只能更新自己的完成状态。", 403);
+  if (await taskWorkstream(db, taskId) !== "visa") return fail("签证任务不存在。", 404);
   if (done) {
     try {
       await db.query("INSERT INTO completions VALUES ($1,$2) ON CONFLICT DO NOTHING", [taskId, memberId]);
@@ -127,7 +144,7 @@ async function writeCompletion(db, user, body) {
   return json({ ok: true });
 }
 
-async function writeTask(db, body) {
+async function writeTask(db, user, body) {
   const title = typeof body.title === "string" ? body.title.trim() : "";
   const detail = typeof body.detail === "string" ? body.detail.trim() : "";
   const due = body.due ?? "";
@@ -136,11 +153,21 @@ async function writeTask(db, body) {
   if (!title || title.length > 80 || detail.length > 2500 || !validDate) return fail("请检查任务名称、字数与日期。", 400);
   if (body.id !== undefined) {
     if (typeof body.id !== "string" || !idPattern.test(body.id)) return fail("任务编号无效。", 400);
-    const result = await db.query("UPDATE tasks SET title=$1, detail=$2, due=$3 WHERE id=$4", [title, detail, due, body.id]);
-    return result.rowCount ? json({ ok: true, id: body.id }) : fail("任务不存在。", 404);
+    const section = await taskWorkstream(db, body.id);
+    if (!section) return fail("任务不存在。", 404);
+    const collaborative = collaborativeSections.includes(section);
+    if (user.role === "member" && !collaborative) return fail("你的账号没有编辑该任务的权限。", 403);
+    if (collaborative && (!Number.isInteger(body.revision) || body.revision < 0 || body.revision > 2147483646)) {
+      return fail("请重新打开任务后再编辑。", 400);
+    }
+    const result = await db.query(`UPDATE tasks SET title=$1, detail=$2, due=$3, revision=revision+1
+      WHERE id=$4 AND ($5::integer IS NULL OR revision=$5)`,
+    [title, detail, due, body.id, collaborative ? body.revision : null]);
+    return result.rowCount ? json({ ok: true, id: body.id }) : fail("其他队员已更新此任务，请重新打开后合并修改。", 409);
   }
+  if (user.role === "member") return fail("你的账号没有创建签证任务的权限。", 403);
   const id = randomUUID();
-  await db.query(`INSERT INTO tasks SELECT $1,$2,$3,$4,COALESCE(MAX(position) + 1, 0) FROM tasks`,
+  await db.query(`INSERT INTO tasks (id,title,detail,due,position) SELECT $1,$2,$3,$4,COALESCE(MAX(position) + 1, 0) FROM tasks WHERE workstream = 'visa'`,
     [id, title, detail, due]);
   return json({ ok: true, id }, 201);
 }
@@ -216,8 +243,11 @@ export async function handle(request) {
     if (!user) return fail("请先登录 TanVita。", 401);
     if (action === "attachment") {
       if (!post) return await downloadAttachment(db, url.searchParams.get("id"), url.searchParams.get("view") === "1");
-      if (user.role === "member") return fail("你的账号没有上传附件的权限。", 403);
-      return await uploadAttachment(db, request, url.searchParams);
+      const section = await taskWorkstream(db, url.searchParams.get("task"));
+      if (!section) return fail("任务不存在。", 404);
+      const collaborative = collaborativeSections.includes(section);
+      if (user.role === "member" && !collaborative) return fail("你的账号没有上传附件的权限。", 403);
+      return await uploadAttachment(db, request, url.searchParams, !collaborative);
     }
     if (!post && action === "board") return await readBoard(db, user);
     if (action === "permissions" && user.role === "owner") {
@@ -225,7 +255,8 @@ export async function handle(request) {
       return json((await db.query("SELECT email, member_id, role FROM accounts WHERE member_id IS NOT NULL")).rows);
     }
     if (post && action === "completion") return await writeCompletion(db, user, body);
-    if (post && action === "task" && user.role !== "member") return await writeTask(db, body);
+    if (post && action === "shared-completion") return await writeSharedCompletion(db, body);
+    if (post && action === "task") return await writeTask(db, user, body);
     return fail("你的账号没有此项权限。", 403);
   } catch (error) {
     console.error("Board request failed", action, error.code ?? error.name);

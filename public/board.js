@@ -11,6 +11,8 @@ let lastSnapshot;
 let selectedMember = "";
 let permissionRows = [];
 let taskEditingId;
+let taskEditingRevision;
+let itinerarySnapshot;
 let syncing = false;
 let writing = false;
 let feedbackTimer;
@@ -54,14 +56,14 @@ function renderRoster() {
   roster.replaceChildren();
   byId("member-count").textContent = `${data.members.length} 人`;
   byId("all-members").setAttribute("aria-pressed", String(!selectedMember));
-  let previousGroup;
-  let group;
+  const sections = new Map();
   for (const member of data.members) {
-    if (member.group !== previousGroup) {
+    let group = sections.get(member.group);
+    if (!group) {
       group = element("section");
       group.append(element("h3", "group-title", member.group));
+      sections.set(member.group, group);
       roster.append(group);
-      previousGroup = member.group;
     }
     const button = element("button", "person");
     button.type = "button";
@@ -71,7 +73,13 @@ function renderRoster() {
     avatar.setAttribute("aria-hidden", "true");
     button.append(avatar, element("span", "", member.name));
     if (member.role) button.append(element("small", "", member.role));
-    group.append(button);
+    if (["包斯佳", "邵千惠"].includes(member.name) && member.group === "队长与外联") {
+      let row = group.querySelector(".leaders-row");
+      if (!row) { row = element("div", "leaders-row"); group.append(row); }
+      row.append(button);
+    } else {
+      group.append(button);
+    }
   }
 }
 
@@ -84,6 +92,82 @@ function selectMember(id) {
   renderTasks();
 }
 
+function renderAttachments(task, body) {
+  if (!task.attachments?.length) return;
+  const attachments = element("ul", "task-attachments");
+  for (const file of task.attachments) {
+    const url = "/api/attachment?id=" + encodeURIComponent(file.id);
+    const link = element("a", "", file.filename);
+    link.href = "/attachment-preview.html?id=" + encodeURIComponent(file.id);
+    const item = element("li");
+    if (/\.(?:jpe?g|png)$/i.test(file.filename)) {
+      const image = element("img", "task-image");
+      image.src = url + "&view=1";
+      image.loading = "lazy";
+      image.alt = file.filename.replace(/\.[^.]+$/, "");
+      link.append(image);
+    }
+    item.append(link);
+    attachments.append(item);
+  }
+  body.append(attachments);
+}
+
+function taskEditButton(task, text = "编辑任务") {
+  const button = element("button", "", text);
+  button.type = "button";
+  button.addEventListener("click", () => openTaskEditor(task));
+  return button;
+}
+
+function isCollaborative(task) {
+  return ["outreach", "research"].includes(task.workstream);
+}
+
+function renderItinerary() {
+  const overview = data.tasks.find(task => task.workstream === "overview");
+  const intro = byId("itinerary-overview");
+  intro.replaceChildren(element("h3", "", "整体行程规划"));
+  if (overview) {
+    if (overview.detail) intro.append(element("p", "task-detail", overview.detail));
+    renderAttachments(overview, intro);
+    if (canEditTasks()) intro.append(taskEditButton(overview, "编辑整体规划"));
+  }
+  for (const section of ["transport", "outreach", "research"]) {
+    const list = byId(section + "-tasks");
+    for (const item of list.querySelectorAll("details[data-task]")) {
+      if (item.open) expanded.add(item.dataset.task);
+      else expanded.delete(item.dataset.task);
+    }
+    const tasks = data.tasks.filter(task => task.workstream === section);
+    list.replaceChildren(...tasks.map(task => renderTask(task)));
+    const count = byId(section + "-count");
+    if (count) count.textContent = tasks.filter(task => task.shared_done).length + "/" + tasks.length + " 完成";
+  }
+}
+
+async function markShared(task, input) {
+  const done = input.checked;
+  if (writing) {
+    input.checked = !done;
+    return;
+  }
+  writing = true;
+  input.disabled = true;
+  try {
+    await request("/api/shared-completion", { taskId: task.id, done });
+    lastSnapshot = undefined;
+    tell(done ? "已标记完成" : "已取消完成");
+  } catch (error) {
+    input.checked = !done;
+    tell(error.message);
+  } finally {
+    writing = false;
+    input.disabled = false;
+    await sync();
+  }
+}
+
 function renderTask(task, checked) {
   const details = element("details", "task");
   details.dataset.task = task.id;
@@ -91,38 +175,35 @@ function renderTask(task, checked) {
   const summary = element("summary");
   summary.append(element("span", "task-title", task.title));
   if (task.due) summary.append(element("span", "task-due", `截止 ${task.due}`));
-  const complete = checked.size === data.members.length;
-  summary.append(element("span", `task-state${complete ? " complete" : ""}`, `${checked.size}/${data.members.length} 完成`));
+  const complete = checked ? checked.size === data.members.length : task.shared_done;
+  if (checked || isCollaborative(task)) {
+    const label = checked ? checked.size + "/" + data.members.length + " 完成" : complete ? "已完成" : "待完成";
+    summary.append(element("span", "task-state" + (complete ? " complete" : ""), label));
+  }
   details.append(summary);
   const body = element("div", "task-body");
   if (task.detail) body.append(element("p", "task-detail", task.detail));
-  if (task.attachments?.length) {
-    const attachments = element("ul", "task-attachments");
-    for (const file of task.attachments) {
-      const url = "/api/attachment?id=" + encodeURIComponent(file.id);
-      const link = element("a", "", file.filename);
-      link.href = "/attachment-preview.html?id=" + encodeURIComponent(file.id);
-      const item = element("li");
-      if (/\.(?:jpe?g|png)$/i.test(file.filename)) {
-        const image = element("img", "task-image");
-        image.src = url + "&view=1";
-        image.loading = "lazy";
-        image.alt = file.filename.replace(/\.[^.]+$/, "");
-        link.append(image);
-      }
-      item.append(link);
-      attachments.append(item);
+  renderAttachments(task, body);
+  if (!checked) {
+    const actions = element("div", "itinerary-actions");
+    if (isCollaborative(task)) {
+      const label = element("label", "checkmark");
+      const input = element("input");
+      input.type = "checkbox";
+      input.checked = task.shared_done;
+      input.setAttribute("aria-label", task.title + "已完成");
+      input.addEventListener("change", () => markShared(task, input));
+      label.append(input, element("span", "", "标记完成"));
+      actions.append(label);
     }
-    body.append(attachments);
+    if (isCollaborative(task) || canEditTasks()) actions.append(taskEditButton(task));
+    body.append(actions);
+    details.append(body);
+    return details;
   }
   const controls = element("div", "task-controls");
   controls.append(element("strong", "", "成员进度"));
-  if (canEditTasks()) {
-    const edit = element("button", "", "编辑任务");
-    edit.type = "button";
-    edit.addEventListener("click", () => openTaskEditor(task));
-    controls.append(edit);
-  }
+  if (canEditTasks()) controls.append(taskEditButton(task));
   const checklist = element("div", "checklist");
   for (const member of data.members) {
     const label = element("label", "checkmark" + (selectedMember === member.id ? " selected" : ""));
@@ -150,19 +231,20 @@ function renderTasks() {
   const focused = document.activeElement;
   const focusMember = focused?.dataset.member;
   const focusTask = focusMember && focused.closest("details")?.dataset.task;
-  const statuses = new Map(data.tasks.map(task => [task.id, new Set()]));
+  const visaTasks = data.tasks.filter(task => task.workstream === "visa");
+  const statuses = new Map(visaTasks.map(task => [task.id, new Set()]));
   for (const row of data.completions) statuses.get(row.task_id)?.add(row.member_id);
-  const allDone = data.tasks.filter(task => statuses.get(task.id).size === data.members.length).length;
-  byId("task-total").textContent = data.tasks.length;
+  const allDone = visaTasks.filter(task => statuses.get(task.id).size === data.members.length).length;
+  byId("task-total").textContent = visaTasks.length;
   byId("team-total").textContent = data.members.length;
-  byId("done-total").textContent = `${data.completions.length} / ${data.tasks.length * data.members.length}`;
+  byId("done-total").textContent = `${data.completions.length} / ${visaTasks.length * data.members.length}`;
   byId("all-done-total").textContent = allDone;
 
   const member = data.members.find(person => person.id === selectedMember);
   byId("view-caption").textContent = member ? `正在查看 ${member.name} 的进度` : "全队材料清单";
   const search = byId("search").value.trim().toLowerCase();
   const filter = byId("status-filter").value;
-  const visible = data.tasks.filter(task => {
+  const visible = visaTasks.filter(task => {
     const checked = statuses.get(task.id);
     const done = member ? checked.has(member.id) : checked.size === data.members.length;
     return (task.title + " " + task.detail).toLowerCase().includes(search) &&
@@ -190,6 +272,11 @@ async function sync(force = false) {
       lastSnapshot = snapshot;
       if (rosterChanged) renderRoster();
       renderTasks();
+      const travel = JSON.stringify(result.tasks.filter(task => task.workstream !== "visa"));
+      if (itinerarySnapshot !== travel) {
+        itinerarySnapshot = travel;
+        renderItinerary();
+      }
     }
     byId("board").hidden = false;
     byId("logout").hidden = false;
@@ -202,6 +289,8 @@ async function sync(force = false) {
     if (!data || [401, 403].includes(error.status)) {
       data = undefined;
       lastSnapshot = "";
+      itinerarySnapshot = undefined;
+      for (const id of ["itinerary-overview", "transport-tasks", "outreach-tasks", "research-tasks"]) byId(id).replaceChildren();
       roster.replaceChildren();
       tasksContainer.replaceChildren();
       selectedMember = "";
@@ -265,6 +354,7 @@ function formError(form, message) {
 
 function openTaskEditor(task) {
   taskEditingId = task?.id;
+  taskEditingRevision = task?.revision;
   byId("attachment-tools").hidden = !taskEditingId;
   byId("attachment-file").value = "";
   byId("task-dialog-title").textContent = task ? "编辑任务" : "新建任务";
@@ -372,7 +462,7 @@ byId("upload-attachment").addEventListener("click", async () => {
 taskForm.addEventListener("submit", event => {
   event.preventDefault();
   const body = Object.fromEntries(new FormData(taskForm));
-  if (taskEditingId) body.id = taskEditingId;
+  if (taskEditingId) { body.id = taskEditingId; body.revision = taskEditingRevision; }
   void submit(taskForm, "/api/task", body, () => {
     taskDialog.close();
     tell("任务已保存");

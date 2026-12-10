@@ -51,9 +51,10 @@
           <article><span>材料勾选</span><strong id="done-total">—</strong></article>
           <article><span>全队完成的任务</span><strong id="all-done-total">—</strong></article>
         </section>
-        <section class="task-panel" aria-labelledby="task-heading">
+        <details class="task-panel board-section" id="visa-section">
+          <summary class="board-section-title"><h2 id="task-heading">签证任务</h2></summary>
           <header class="panel-head">
-            <div><h2 id="task-heading">签证任务</h2><p id="view-caption">全队材料清单</p></div>
+            <p id="view-caption">全队材料清单</p>
             <div class="filters">
               <input id="search" type="search" placeholder="搜索任务" aria-label="搜索任务">
               <select id="status-filter" aria-label="筛选任务状态">
@@ -64,7 +65,25 @@
             </div>
           </header>
           <div id="tasks"></div>
-        </section>
+        </details>
+        <details class="task-panel board-section" id="itinerary-section">
+          <summary class="board-section-title"><h2>行程规划</h2></summary>
+          <div class="itinerary-body">
+            <div id="itinerary-overview" class="itinerary-overview"></div>
+            <details class="itinerary-group">
+              <summary><h3>城市间交通</h3></summary>
+              <div id="transport-tasks" class="itinerary-tasks"></div>
+            </details>
+            <details class="itinerary-group">
+              <summary><h3>外联清单</h3><span id="outreach-count"></span></summary>
+              <div id="outreach-tasks" class="itinerary-tasks"></div>
+            </details>
+            <details class="itinerary-group">
+              <summary><h3>点位调研</h3><span id="research-count"></span></summary>
+              <div id="research-tasks" class="itinerary-tasks"></div>
+            </details>
+          </div>
+        </details>
         <footer class="resources">
           <span>看板仅记录进度，请通过队内指定渠道交材料。</span>
         </footer>

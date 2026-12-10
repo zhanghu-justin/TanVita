@@ -1,3 +1,4 @@
+import { seedItinerary } from "./itinerary.mjs";
 import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import pg from "pg";
 
@@ -27,6 +28,9 @@ const schema = `
     filename text NOT NULL, content bytea NOT NULL, UNIQUE(task_id, filename)
   );
   CREATE TABLE IF NOT EXISTS board_meta (key text PRIMARY KEY);
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS workstream text NOT NULL DEFAULT 'visa';
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS shared_done boolean NOT NULL DEFAULT false;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
 `;
 
 let pool;
@@ -187,12 +191,14 @@ async function initialize(db) {
   await transaction(db, async client => {
     await client.query("SELECT pg_advisory_xact_lock(1932708)");
     await client.query(schema);
+    await seedItinerary(client);
   });
   if (process.env.BOARD_SEED_JSON) await importBoard(db, JSON.parse(process.env.BOARD_SEED_JSON));
   await transaction(db, addTaskNotices);
   await transaction(db, addFilingTasks);
   if (process.env.BOARD_MEMBERS_JSON) await provisionMembers(db, JSON.parse(process.env.BOARD_MEMBERS_JSON));
   await db.query('UPDATE members SET "group"=$1 WHERE name=$2 AND "group"<>$1', ["队长与外联", "邵千惠"]);
+  await db.query("UPDATE members SET position=(SELECT position FROM members WHERE name=$2 ORDER BY id LIMIT 1) WHERE name=$1 AND EXISTS (SELECT 1 FROM members WHERE name=$2) AND position IS DISTINCT FROM (SELECT position FROM members WHERE name=$2 ORDER BY id LIMIT 1)", ["邵千惠", "包斯佳"]);
   if (process.env.BOARD_MEMBER_PIN_HASHES_JSON) await rotateMemberPins(db, JSON.parse(process.env.BOARD_MEMBER_PIN_HASHES_JSON));
 }
 

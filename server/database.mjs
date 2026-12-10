@@ -158,6 +158,31 @@ async function addFilingTasks(client) {
   }
 }
 
+async function rotateMemberPins(db, roster) {
+  if (!Array.isArray(roster) || !roster.length) throw new Error("Invalid member password import");
+  const names = new Set();
+  for (const { name, passwordHash } of roster) {
+    if (typeof name !== "string" || !name || names.has(name) ||
+        typeof passwordHash !== "string" || !/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(passwordHash)) {
+      throw new Error("Invalid or duplicate member password record");
+    }
+    names.add(name);
+  }
+  await transaction(db, async client => {
+    const claimed = await client.query("INSERT INTO board_meta VALUES ('member-pin-rotation') ON CONFLICT DO NOTHING");
+    if (!claimed.rowCount) return;
+    for (const { name, passwordHash } of roster) {
+      const changed = await client.query(`
+        UPDATE accounts SET password_hash=$2 FROM members
+        WHERE accounts.member_id=members.id AND members.name=$1 AND accounts.role IN ('member','editor')
+        RETURNING accounts.email
+      `, [name, passwordHash]);
+      if (changed.rowCount !== 1) throw new Error("Member account does not match password import");
+      await client.query("DELETE FROM sessions WHERE email=$1", [changed.rows[0].email]);
+    }
+  });
+}
+
 async function initialize(db) {
   await transaction(db, async client => {
     await client.query("SELECT pg_advisory_xact_lock(1932708)");
@@ -167,6 +192,8 @@ async function initialize(db) {
   await transaction(db, addTaskNotices);
   await transaction(db, addFilingTasks);
   if (process.env.BOARD_MEMBERS_JSON) await provisionMembers(db, JSON.parse(process.env.BOARD_MEMBERS_JSON));
+  await db.query('UPDATE members SET "group"=$1 WHERE name=$2 AND "group"<>$1', ["队长与外联", "邵千惠"]);
+  if (process.env.BOARD_MEMBER_PIN_HASHES_JSON) await rotateMemberPins(db, JSON.parse(process.env.BOARD_MEMBER_PIN_HASHES_JSON));
 }
 
 export async function closeDatabase() {

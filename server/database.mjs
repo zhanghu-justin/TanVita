@@ -164,7 +164,7 @@ async function addFilingTasks(client) {
   }
 }
 
-async function rotateMemberPins(db, roster) {
+async function rotateMemberPins(db, roster, rotationKey = 'member-pin-rotation') {
   if (!Array.isArray(roster) || !roster.length) throw new Error("Invalid member password import");
   const names = new Set();
   for (const { name, passwordHash } of roster) {
@@ -175,7 +175,7 @@ async function rotateMemberPins(db, roster) {
     names.add(name);
   }
   await transaction(db, async client => {
-    const claimed = await client.query("INSERT INTO board_meta VALUES ('member-pin-rotation') ON CONFLICT DO NOTHING");
+    const claimed = await client.query("INSERT INTO board_meta VALUES ($1) ON CONFLICT DO NOTHING", [rotationKey]);
     if (!claimed.rowCount) return;
     for (const { name, passwordHash } of roster) {
       const changed = await client.query(`
@@ -204,6 +204,11 @@ async function initialize(db) {
   await db.query('UPDATE members SET "group"=$1 WHERE name=$2 AND "group"<>$1', ["队长与外联", "邵千惠"]);
   await db.query("UPDATE members SET position=(SELECT position FROM members WHERE name=$2 ORDER BY id LIMIT 1) WHERE name=$1 AND EXISTS (SELECT 1 FROM members WHERE name=$2) AND position IS DISTINCT FROM (SELECT position FROM members WHERE name=$2 ORDER BY id LIMIT 1)", ["邵千惠", "包斯佳"]);
   if (process.env.BOARD_MEMBER_PIN_HASHES_JSON) await rotateMemberPins(db, JSON.parse(process.env.BOARD_MEMBER_PIN_HASHES_JSON));
+  if (process.env.BOARD_MEMBER_PIN_CORRECTIONS_JSON) {
+    const { key, accounts } = JSON.parse(process.env.BOARD_MEMBER_PIN_CORRECTIONS_JSON);
+    if (typeof key !== "string" || !/^[a-z0-9-]{1,64}$/.test(key)) throw new Error("Invalid password correction key");
+    await rotateMemberPins(db, accounts, "member-pin-correction:" + key);
+  }
 }
 
 export async function closeDatabase() {

@@ -96,6 +96,18 @@ function renderTask(task, checked) {
   details.append(summary);
   const body = element("div", "task-body");
   if (task.detail) body.append(element("p", "task-detail", task.detail));
+  if (task.attachments?.length) {
+    const attachments = element("ul", "task-attachments");
+    for (const file of task.attachments) {
+      const link = element("a", "", file.filename);
+      link.href = "/api/attachment?id=" + encodeURIComponent(file.id);
+      link.download = file.filename;
+      const item = element("li");
+      item.append(link);
+      attachments.append(item);
+    }
+    body.append(attachments);
+  }
   const controls = element("div", "task-controls");
   controls.append(element("strong", "", "成员进度"));
   if (canEditTasks()) {
@@ -246,6 +258,8 @@ function formError(form, message) {
 
 function openTaskEditor(task) {
   taskEditingId = task?.id;
+  byId("attachment-tools").hidden = !taskEditingId;
+  byId("attachment-file").value = "";
   byId("task-dialog-title").textContent = task ? "编辑任务" : "新建任务";
   for (const field of ["title", "detail", "due"]) taskForm.elements[field].value = task?.[field] ?? "";
   formError(taskForm, "");
@@ -307,6 +321,38 @@ byId("permissions-button").addEventListener("click", async () => {
     permissionsDialog.showModal();
   } catch (error) {
     tell(error.message);
+  }
+});
+byId("upload-attachment").addEventListener("click", async () => {
+  const file = byId("attachment-file").files[0];
+  if (!taskEditingId || writing) return;
+  if (!file) {
+    formError(taskForm, "请先选择 Word 文档。");
+    return;
+  }
+  const button = byId("upload-attachment");
+  const params = new URLSearchParams({ task: taskEditingId, name: file.name });
+  writing = true;
+  button.disabled = true;
+  formError(taskForm, "");
+  try {
+    const response = await fetch("/api/attachment?" + params, {
+      method: "POST",
+      headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+      body: file,
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      throw new Error(error?.error || "附件上传失败。");
+    }
+    taskDialog.close();
+    tell("Word 附件已上传");
+  } catch (error) {
+    formError(taskForm, error.message);
+  } finally {
+    writing = false;
+    button.disabled = false;
+    await sync();
   }
 });
 taskForm.addEventListener("submit", event => {

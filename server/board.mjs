@@ -1,3 +1,4 @@
+import { downloadAttachment, uploadAttachment } from "./attachments.mjs";
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { database, transaction } from "./database.mjs";
@@ -100,6 +101,8 @@ async function readBoard(db, user) {
     const members = (await client.query('SELECT id, name, "group", role FROM members ORDER BY position, id')).rows;
     const tasks = (await client.query("SELECT id, title, detail, due FROM tasks ORDER BY position, id")).rows;
     const completions = (await client.query("SELECT task_id, member_id FROM completions ORDER BY task_id, member_id")).rows;
+    const attachments = (await client.query("SELECT id, task_id, filename FROM task_attachments ORDER BY filename, id")).rows;
+    for (const task of tasks) task.attachments = attachments.filter(item => item.task_id === task.id);
     return json({ user: { role: user.role, memberId: user.memberId }, members, tasks, completions });
   });
 }
@@ -184,8 +187,9 @@ export async function handle(request) {
   const adminEmail = emailOf(process.env.BOARD_ADMIN_EMAIL);
   const adminPassword = process.env.BOARD_ADMIN_PASSWORD;
   let body;
-  if (post) {
-    if (request.headers.get("origin") !== origin || !request.headers.get("content-type")?.startsWith("application/json")) {
+  if (post && request.headers.get("origin") !== origin) return fail("请从看板页面提交更改。", 403);
+  if (post && action !== "attachment") {
+    if (!request.headers.get("content-type")?.startsWith("application/json")) {
       return fail("请从看板页面提交更改。", 403);
     }
     try {
@@ -210,6 +214,11 @@ export async function handle(request) {
     }
     const user = await currentUser(db, token, adminEmail, adminPassword);
     if (!user) return fail("请先登录 TanVita。", 401);
+    if (action === "attachment") {
+      if (!post) return await downloadAttachment(db, url.searchParams.get("id"));
+      if (user.role === "member") return fail("你的账号没有上传附件的权限。", 403);
+      return await uploadAttachment(db, request, url.searchParams);
+    }
     if (!post && action === "board") return await readBoard(db, user);
     if (action === "permissions" && user.role === "owner") {
       if (post) return await writePermission(db, body, adminEmail);

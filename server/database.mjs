@@ -22,6 +22,10 @@ const schema = `
   CREATE TABLE IF NOT EXISTS login_limits (
     key text PRIMARY KEY, attempts integer NOT NULL, expires_at timestamptz NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS task_attachments (
+    id text PRIMARY KEY, task_id text NOT NULL REFERENCES tasks ON DELETE CASCADE,
+    filename text NOT NULL, content bytea NOT NULL, UNIQUE(task_id, filename)
+  );
   CREATE TABLE IF NOT EXISTS board_meta (key text PRIMARY KEY);
 `;
 
@@ -120,12 +124,35 @@ function onIdleError() {
   console.error("A database connection closed unexpectedly.");
 }
 
+const taskNotices = [
+  [
+    "application",
+    "【已确认酒店｜申请表请使用以下资料】\n我们已选定兼顾地理位置、住宿条件和性价比的酒店。大家可以用下列酒店全称、地址和电话填写申请表。Word 指南里之前列出的酒店是暂定信息，酒店栏请以这里为准。\n\n荷兰｜1 月 23 日至 1 月 28 日\n莱顿城际酒店（IntercityHotel Leiden）\n地址 Ballonstraat 6, 2312 LJ Leiden, Netherlands\n电话 +31-717920800\n\n比利时｜1 月 28 日至 2 月 2 日\n查曼德酒店（Hotel Chamade）\n地址 Kon. Elisabethlaan 3, 9000 根特, 比利时\n电话 +32-92201515"
+  ],
+  [
+    "funds",
+    "【资金证明｜翻译说明】\n父母出资：父母的在职证明需要中英双语。银行流水之类的材料无需翻译。\n本人出资：收入来源说明书需要中英双语。"
+  ]
+];
+
+async function addTaskNotices(client) {
+  const claimed = await client.query("INSERT INTO board_meta SELECT 'task-notices-hotel-and-funds' WHERE EXISTS (SELECT 1 FROM tasks WHERE id IN ('application', 'funds')) ON CONFLICT DO NOTHING");
+  if (!claimed.rowCount) return;
+  for (const [id, notice] of taskNotices) {
+    await client.query(`UPDATE tasks SET detail = concat_ws(E'\\n\\n', $2::text, NULLIF(
+      CASE WHEN id = 'funds' AND starts_with(detail, '准备中英文材料。' || chr(10))
+        THEN substring(detail FROM length('准备中英文材料。') + 2)
+        ELSE detail END, '')) WHERE id=$1`, [id, notice]);
+  }
+}
+
 async function initialize(db) {
   await transaction(db, async client => {
     await client.query("SELECT pg_advisory_xact_lock(1932708)");
     await client.query(schema);
   });
   if (process.env.BOARD_SEED_JSON) await importBoard(db, JSON.parse(process.env.BOARD_SEED_JSON));
+  await transaction(db, addTaskNotices);
   if (process.env.BOARD_MEMBERS_JSON) await provisionMembers(db, JSON.parse(process.env.BOARD_MEMBERS_JSON));
 }
 

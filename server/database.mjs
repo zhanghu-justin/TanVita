@@ -1,4 +1,6 @@
 import { seedItinerary } from "./itinerary.mjs";
+import { seedPublicity } from "./publicity.mjs";
+import { seedPlanningAttachments } from "./attachments.mjs";
 import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import pg from "pg";
 
@@ -192,6 +194,8 @@ async function initialize(db) {
     await client.query("SELECT pg_advisory_xact_lock(1932708)");
     await client.query(schema);
     await seedItinerary(client);
+    await seedPublicity(client);
+    await seedPlanningAttachments(client);
   });
   if (process.env.BOARD_SEED_JSON) await importBoard(db, JSON.parse(process.env.BOARD_SEED_JSON));
   await transaction(db, addTaskNotices);

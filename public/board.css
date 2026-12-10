@@ -172,6 +172,11 @@ dialog textarea { resize: vertical; }
 .itinerary-group { border: 1px solid var(--border); border-radius: .75rem; }
 .itinerary-group > summary span { margin-left: .65rem; color: var(--muted); font-size: .85rem; }
 .itinerary-tasks { display: grid; gap: .45rem; padding: 0 .65rem .65rem; }
+.task-heading { min-width: 0; }
+.visit-info { display: block; color: var(--muted); font-size: .8rem; margin-top: .2rem; }
+.group-note { color: var(--muted); font-size: .85rem; margin: 0 1.2rem .7rem; }
+.section-count { color: var(--muted); font-size: .85rem; margin-left: .4rem; }
+#publicity-tasks { padding-top: .65rem; }
 .itinerary-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .6rem; }
 .leaders-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem; }
 .leaders-row .person { padding-inline: .2rem; gap: .2rem; white-space: nowrap; }

@@ -146,6 +146,18 @@ async function addTaskNotices(client) {
   }
 }
 
+async function addFilingTasks(client) {
+  const claimed = await client.query("INSERT INTO board_meta SELECT 'filing-materials' WHERE EXISTS (SELECT 1 FROM tasks WHERE id = 'hukou') ON CONFLICT DO NOTHING");
+  if (!claimed.rowCount) return;
+
+  const hukou = "【借阅户口卡流程】\n用微信扫描附件 1 的二维码，进入集体户口服务系统，在「在校用户」界面通过「统一身份认证」登录，再到「办事服务」→「借用户口卡」填写申请。\n\n预约当天，请持校内 IC 卡到后勤综合服务平台集体户口窗口借用。地点是中央主楼北侧的师生综合服务大厅，窗口服务区 D4、D5。见附件 2 的位置图。\n\n工作日开放时间为 8:00–12:00、13:00–17:00。寒暑假时间见附件 2。咨询电话 62793001 转集体户口。线上咨询请在「集体户口服务系统 → 办事服务 → 有问必答」提交。";
+  await client.query("UPDATE tasks SET detail = concat_ws(E'\\n\\n', $1::text, NULLIF(detail,'')) WHERE id = 'hukou'", [hukou]);
+  for (const [id, title] of [["travel-plan", "旅游计划表"], ["insurance", "保险"], ["visa-filing", "递签"]]) {
+    await client.query(`INSERT INTO tasks (id, title, detail, due, position)
+      SELECT $1, $2, '', '', COALESCE(MAX(position) + 1, 0) FROM tasks ON CONFLICT DO NOTHING`, [id, title]);
+  }
+}
+
 async function initialize(db) {
   await transaction(db, async client => {
     await client.query("SELECT pg_advisory_xact_lock(1932708)");
@@ -153,6 +165,7 @@ async function initialize(db) {
   });
   if (process.env.BOARD_SEED_JSON) await importBoard(db, JSON.parse(process.env.BOARD_SEED_JSON));
   await transaction(db, addTaskNotices);
+  await transaction(db, addFilingTasks);
   if (process.env.BOARD_MEMBERS_JSON) await provisionMembers(db, JSON.parse(process.env.BOARD_MEMBERS_JSON));
 }
 

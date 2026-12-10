@@ -155,3 +155,5 @@ dialog textarea { resize: vertical; }
 .task-attachments { padding-inline-start: 1.35rem; margin: .65rem 0; overflow-wrap: anywhere; }
 .attachment-tools button { margin-top: .5rem; }
 .attachment-tools input { min-width: 0; }
+.task-image { display: block; width: min(100%, 21rem); max-height: 30rem; object-fit: contain; object-position: left; margin-block: .45rem .2rem; }
+.task-attachments li + li { margin-top: .6rem; }

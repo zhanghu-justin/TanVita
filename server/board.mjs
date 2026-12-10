@@ -99,7 +99,7 @@ async function readBoard(db, user) {
   return transaction(db, async client => {
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const members = (await client.query('SELECT id, name, "group", role FROM members ORDER BY position, id')).rows;
-    const tasks = (await client.query("SELECT id, title, detail, due FROM tasks ORDER BY position, id")).rows;
+    const tasks = (await client.query("SELECT id, title, detail, due FROM tasks ORDER BY (id = 'visa-filing'), position, id")).rows;
     const completions = (await client.query("SELECT task_id, member_id FROM completions ORDER BY task_id, member_id")).rows;
     const attachments = (await client.query("SELECT id, task_id, filename FROM task_attachments ORDER BY filename, id")).rows;
     for (const task of tasks) task.attachments = attachments.filter(item => item.task_id === task.id);
@@ -215,7 +215,7 @@ export async function handle(request) {
     const user = await currentUser(db, token, adminEmail, adminPassword);
     if (!user) return fail("请先登录 TanVita。", 401);
     if (action === "attachment") {
-      if (!post) return await downloadAttachment(db, url.searchParams.get("id"));
+      if (!post) return await downloadAttachment(db, url.searchParams.get("id"), url.searchParams.get("view") === "1");
       if (user.role === "member") return fail("你的账号没有上传附件的权限。", 403);
       return await uploadAttachment(db, request, url.searchParams);
     }

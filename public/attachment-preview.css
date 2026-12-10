@@ -1,0 +1,16 @@
+[hidden] { display: none !important; }
+.preview-toolbar {
+  display: flex; gap: .75rem 1.25rem; align-items: center; flex-wrap: wrap;
+  padding: 1rem clamp(1rem,4vw,2rem); background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.preview-toolbar h1 { flex: 1 1 14rem; font-size: 1.1rem; overflow-wrap: anywhere; }
+#preview-status { text-align: center; padding: 1.25rem; }
+#pdf-pager { display: flex; justify-content: center; align-items: center; gap: .8rem; padding: .7rem; }
+.document-view { overflow: auto; padding: .75rem; max-width: 100%; }
+.document-view > canvas, .document-view > img { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+.document-view .docx-wrapper { align-items: flex-start; min-width: max-content; }
+@media (max-width: 650px) {
+  .preview-toolbar h1 { order: 3; flex-basis: 100%; }
+  .document-view { padding-inline: 0; }
+}

@@ -99,10 +99,17 @@ function renderTask(task, checked) {
   if (task.attachments?.length) {
     const attachments = element("ul", "task-attachments");
     for (const file of task.attachments) {
+      const url = "/api/attachment?id=" + encodeURIComponent(file.id);
       const link = element("a", "", file.filename);
-      link.href = "/api/attachment?id=" + encodeURIComponent(file.id);
-      link.download = file.filename;
+      link.href = "/attachment-preview.html?id=" + encodeURIComponent(file.id);
       const item = element("li");
+      if (/\.(?:jpe?g|png)$/i.test(file.filename)) {
+        const image = element("img", "task-image");
+        image.src = url + "&view=1";
+        image.loading = "lazy";
+        image.alt = file.filename.replace(/\.[^.]+$/, "");
+        link.append(image);
+      }
       item.append(link);
       attachments.append(item);
     }
@@ -324,29 +331,36 @@ byId("permissions-button").addEventListener("click", async () => {
   }
 });
 byId("upload-attachment").addEventListener("click", async () => {
-  const file = byId("attachment-file").files[0];
+  const files = Array.from(byId("attachment-file").files);
   if (!taskEditingId || writing) return;
-  if (!file) {
-    formError(taskForm, "请先选择 Word 文档。");
+  if (!files.length) {
+    formError(taskForm, "请先选择要上传的附件。");
     return;
   }
   const button = byId("upload-attachment");
-  const params = new URLSearchParams({ task: taskEditingId, name: file.name });
+  const formats = {
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
+  };
   writing = true;
   button.disabled = true;
   formError(taskForm, "");
   try {
-    const response = await fetch("/api/attachment?" + params, {
-      method: "POST",
-      headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-      body: file,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => null);
-      throw new Error(error?.error || "附件上传失败。");
+    for (const file of files) {
+      const params = new URLSearchParams({ task: taskEditingId, name: file.name });
+      const kind = file.name.split(".").at(-1).toLowerCase();
+      const response = await fetch("/api/attachment?" + params, {
+        method: "POST",
+        headers: { "Content-Type": formats[kind] ?? "application/octet-stream" },
+        body: file,
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => null);
+        throw new Error(file.name + "：" + (error?.error || "附件上传失败。"));
+      }
     }
     taskDialog.close();
-    tell("Word 附件已上传");
+    tell("附件已上传");
   } catch (error) {
     formError(taskForm, error.message);
   } finally {

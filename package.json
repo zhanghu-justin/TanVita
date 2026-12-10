@@ -6,10 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "prebuild": "node scripts/prepare-preview.mjs",
+    "predev": "node scripts/prepare-preview.mjs"
   },
   "dependencies": {
+    "docx-preview": "^0.4.1",
+    "jszip": "^3.10.2",
     "next": "16.5.1",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

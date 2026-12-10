@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>附件预览 · TanVita</title>
+  <link rel="stylesheet" href="/board.css">
+  <link rel="stylesheet" href="/attachment-preview.css">
+  <script src="/preview-vendor/jszip.min.js" defer></script>
+  <script src="/preview-vendor/docx-preview.min.js" defer></script>
+  <script src="/attachment-preview.js" defer></script>
+</head>
+<body>
+  <header class="preview-toolbar">
+    <a href="/">返回看板</a>
+    <h1 id="filename">附件预览</h1>
+    <a id="download" hidden download>下载原件</a>
+  </header>
+  <nav id="pdf-pager" aria-label="PDF 翻页" hidden>
+    <button id="previous" type="button">上一页</button>
+    <span id="page-number" aria-live="polite"></span>
+    <button id="next" type="button">下一页</button>
+  </nav>
+  <p id="preview-status" role="status">正在打开附件…</p>
+  <main id="document-view" class="document-view" aria-label="附件内容"></main>
+</body>
+</html>

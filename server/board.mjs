@@ -42,9 +42,9 @@ function tokenFor(request) {
 }
 
 async function login(db, body, secure, adminEmail, adminPassword) {
-  const email = emailOf(body.email);
+  const identifier = typeof body.identifier === "string" ? body.identifier.trim().normalize("NFC") : "";
   const password = body.password;
-  if (!isEmail(email) || !validPassword(password, 1)) return fail("邮箱或密码错误。", 401);
+  if (!identifier || identifier.length > 254 || !validPassword(password, 1)) return fail("姓名、邮箱或密码错误。", 401);
 
   const limits = await db.query(`
     INSERT INTO login_limits (key, attempts, expires_at)
@@ -53,17 +53,22 @@ async function login(db, body, secure, adminEmail, adminPassword) {
         attempts = CASE WHEN login_limits.expires_at <= now() THEN 1 ELSE login_limits.attempts + 1 END,
         expires_at = CASE WHEN login_limits.expires_at <= now() THEN excluded.expires_at ELSE login_limits.expires_at END
       RETURNING key, attempts
-  `, [digest(email)]);
+  `, [digest(identifier.toLowerCase())]);
   if (limits.rows.some(row => row.attempts > (row.key === "global" ? 100 : 8))) {
     return fail("登录尝试过多，请稍后重试。", 429);
   }
   await db.query("DELETE FROM login_limits WHERE expires_at < now()");
-  const account = (await db.query("SELECT role, password_hash FROM accounts WHERE email = $1", [email])).rows[0];
-  const owner = email === adminEmail && validPassword(adminPassword, 20);
+  const owner = emailOf(identifier) === adminEmail && validPassword(adminPassword, 20);
+  const matches = owner ? [] : (await db.query(
+    "SELECT accounts.email, password_hash FROM accounts JOIN members ON members.id = accounts.member_id WHERE members.name = $1",
+    [identifier],
+  )).rows;
+  const account = matches.length === 1 ? matches[0] : undefined;
+  const email = owner ? adminEmail : account?.email;
   const authorized = owner
     ? timingSafeEqual(Buffer.from(digest(password), "hex"), Buffer.from(digest(adminPassword), "hex"))
     : await verifyPassword(password, account?.role === "owner" ? undefined : account?.password_hash);
-  if (!authorized) return fail("邮箱或密码错误。", 401);
+  if (!authorized) return fail("姓名、邮箱或密码错误。", 401);
   const token = randomBytes(32).toString("hex");
   await transaction(db, async client => {
     if (owner) {
@@ -73,7 +78,7 @@ async function login(db, body, secure, adminEmail, adminPassword) {
       const current = await client.query("SELECT password_hash FROM accounts WHERE email = $1 FOR UPDATE", [email]);
       if (current.rows[0]?.password_hash !== account.password_hash) throw new Error("Account changed");
     }
-    await client.query("DELETE FROM login_limits WHERE key = $1", [digest(email)]);
+    await client.query("DELETE FROM login_limits WHERE key = $1", [digest(identifier.toLowerCase())]);
     await client.query("DELETE FROM sessions WHERE expires_at <= now()");
     await client.query("INSERT INTO sessions VALUES ($1,$2,now() + $3 * interval '1 second')",
       [digest(token), email, sessionAge]);

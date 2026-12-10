@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import pg from "pg";
 
 const schema = `
@@ -65,6 +66,44 @@ export async function importBoard(db, snapshot) {
   });
 }
 
+async function provisionMembers(db, roster) {
+  if (!Array.isArray(roster) || !roster.length) throw new Error("Invalid member account import");
+  const names = new Set();
+  const emails = new Set();
+  const adminEmail = process.env.BOARD_ADMIN_EMAIL?.trim().toLowerCase();
+  for (const { name, email } of roster) {
+    if (typeof name !== "string" || name !== name.trim().normalize("NFC") || !name ||
+        typeof email !== "string" || email !== email.toLowerCase() || email === adminEmail ||
+        email.length > 128 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        names.has(name) || emails.has(email)) {
+      throw new Error("Invalid or duplicate member account");
+    }
+    names.add(name);
+    emails.add(email);
+  }
+  await transaction(db, async client => {
+    const claimed = await client.query("INSERT INTO board_meta VALUES ('named-accounts-imported') ON CONFLICT DO NOTHING");
+    if (!claimed.rowCount) return;
+    for (const { name, email } of roster) {
+      const existingMembers = (await client.query("SELECT id FROM members WHERE name=$1 FOR UPDATE", [name])).rows;
+      if (existingMembers.length > 1) throw new Error("Duplicate member name");
+      const memberId = existingMembers[0]?.id ?? randomUUID();
+      if (!existingMembers.length) {
+        await client.query(`INSERT INTO members (id, name, "group", position)
+          SELECT $1, $2, '队伍成员', COALESCE(MAX(position) + 1, 0) FROM members`, [memberId, name]);
+      }
+      const previous = (await client.query("SELECT email, role FROM accounts WHERE member_id=$1 FOR UPDATE", [memberId])).rows[0];
+      if (previous && previous.email !== email) await client.query("DELETE FROM accounts WHERE email=$1", [previous.email]);
+      const salt = randomBytes(16).toString("hex");
+      const passwordHash = salt + ":" + scryptSync(email, salt, 64).toString("hex");
+      await client.query(`INSERT INTO accounts (email, member_id, role, password_hash) VALUES ($1,$2,$3,$4)
+        ON CONFLICT (member_id) DO UPDATE SET password_hash=excluded.password_hash`,
+      [email, memberId, previous?.role ?? "member", passwordHash]);
+      await client.query("DELETE FROM sessions WHERE email=$1", [email]);
+    }
+  });
+}
+
 export async function database() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is missing");
   pool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4, connectionTimeoutMillis: 8000 });
@@ -87,6 +126,7 @@ async function initialize(db) {
     await client.query(schema);
   });
   if (process.env.BOARD_SEED_JSON) await importBoard(db, JSON.parse(process.env.BOARD_SEED_JSON));
+  if (process.env.BOARD_MEMBERS_JSON) await provisionMembers(db, JSON.parse(process.env.BOARD_MEMBERS_JSON));
 }
 
 export async function closeDatabase() {

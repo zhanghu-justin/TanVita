@@ -88,7 +88,7 @@
   <dialog id="permissions-dialog">
     <form id="permissions-form">
       <h2>协作权限</h2>
-      <p>为队员设置登录邮箱和权限。首次授权或更换邮箱时，请设置密码并私下交给该队员。</p>
+      <p>为队员设置邮箱和权限。首次授权或更换邮箱时，请设置密码并私下交给该队员。</p>
       <label>队员<select name="memberId" required></select></label>
       <label>看板权限
         <select name="role">
@@ -97,7 +97,7 @@
           <option value="editor">协作编辑 · 管理任务和全队进度</option>
         </select>
       </label>
-      <label>登录邮箱<input type="email" name="email" maxlength="254" autocomplete="off"></label>
+      <label>队员邮箱<input type="email" name="email" maxlength="254" autocomplete="off"></label>
       <label>密码（留空则保留原密码）<input type="password" name="password" minlength="14" maxlength="128" autocomplete="new-password"></label><p class="form-error" role="alert" hidden></p>
       <div class="dialog-actions">
         <button type="button" data-close>关闭</button><button class="primary" type="submit">保存权限</button>
@@ -107,8 +107,8 @@
   <dialog id="login-dialog" aria-labelledby="login-title">
     <form id="login-form">
       <h2 id="login-title">登录 TanVita</h2>
-      <p>队员请使用管理员分配的邮箱和密码。</p>
-      <label>邮箱<input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+      <p>队员用姓名登录，管理员用邮箱登录。</p>
+      <label>队员姓名或管理员邮箱<input name="identifier" autocomplete="username" maxlength="254" required></label>
       <label>密码<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
       <p class="form-error" role="alert" hidden></p>
       <div class="dialog-actions">

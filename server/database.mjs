@@ -189,6 +189,26 @@ async function rotateMemberPins(db, roster, rotationKey = 'member-pin-rotation')
   });
 }
 
+async function provisionTeacher(client) {
+  const passwordHash = process.env.BOARD_TEACHER_PASSWORD_HASH?.trim();
+  if (!passwordHash) return;
+  if (!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(passwordHash)) throw new Error("Invalid teacher password hash");
+  await client.query(`INSERT INTO members (id,name,"group",position)
+    VALUES ('teacher-ma-kai','马恺','带队老师',-1) ON CONFLICT (id) DO NOTHING`);
+  await client.query(`INSERT INTO accounts (email,member_id,role,password_hash)
+    VALUES ('teacher-ma-kai@tanvita.invalid','teacher-ma-kai','member',$1)
+    ON CONFLICT (member_id) DO NOTHING`, [passwordHash]);
+}
+
+async function removeAccidentalTask(client) {
+  const removed = await client.query(`DELETE FROM tasks WHERE workstream='visa' AND title='1'
+    AND NOT EXISTS (SELECT 1 FROM board_meta WHERE key='removed-accidental-visa-task-1')
+    AND (SELECT COUNT(*) FROM tasks WHERE workstream='visa' AND title='1') = 1
+    AND NOT EXISTS (SELECT 1 FROM completions WHERE task_id=tasks.id)
+    AND NOT EXISTS (SELECT 1 FROM task_attachments WHERE task_id=tasks.id)`);
+  if (removed.rowCount) await client.query("INSERT INTO board_meta VALUES ('removed-accidental-visa-task-1') ON CONFLICT DO NOTHING");
+}
+
 async function initialize(db) {
   await transaction(db, async client => {
     await client.query("SELECT pg_advisory_xact_lock(1932708)");
@@ -200,9 +220,11 @@ async function initialize(db) {
   if (process.env.BOARD_SEED_JSON) await importBoard(db, JSON.parse(process.env.BOARD_SEED_JSON));
   await transaction(db, addTaskNotices);
   await transaction(db, addFilingTasks);
+  await transaction(db, removeAccidentalTask);
   if (process.env.BOARD_MEMBERS_JSON) await provisionMembers(db, JSON.parse(process.env.BOARD_MEMBERS_JSON));
   await db.query('UPDATE members SET "group"=$1 WHERE name=$2 AND "group"<>$1', ["队长与外联", "邵千惠"]);
   await db.query("UPDATE members SET position=(SELECT position FROM members WHERE name=$2 ORDER BY id LIMIT 1) WHERE name=$1 AND EXISTS (SELECT 1 FROM members WHERE name=$2) AND position IS DISTINCT FROM (SELECT position FROM members WHERE name=$2 ORDER BY id LIMIT 1)", ["邵千惠", "包斯佳"]);
+  await transaction(db, provisionTeacher);
   if (process.env.BOARD_MEMBER_PIN_HASHES_JSON) await rotateMemberPins(db, JSON.parse(process.env.BOARD_MEMBER_PIN_HASHES_JSON));
   if (process.env.BOARD_MEMBER_PIN_CORRECTIONS_JSON) {
     const { key, accounts } = JSON.parse(process.env.BOARD_MEMBER_PIN_CORRECTIONS_JSON);
